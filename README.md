@@ -3,7 +3,7 @@
 A responsive, single-file front-end Tic-Tac-Toe game built with HTML, CSS, and vanilla JavaScript.
 
 ## Live Demo
-Play here: `https://<your-github-username>.github.io/<your-repo-name>/`
+Play here: `https://satoshinakamaka.github.io/Tic-tac-toe/`
 
 ## Features
 - **Two Game Modes:** Play locally with 2 players on the same screen, or play against the computer.
