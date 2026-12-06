@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tic-Tac-Toe</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -62,17 +63,16 @@
       letter-spacing: -0.02em;
     }
 
-    /* Segmented Controls */
     .controls {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .toggle-group {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       background: var(--bg);
       padding: 4px;
       border-radius: 12px;
@@ -83,8 +83,8 @@
       background: transparent;
       border: none;
       color: var(--text-muted);
-      padding: 9px 12px;
-      font-size: 0.88rem;
+      padding: 9px 6px;
+      font-size: 0.84rem;
       font-weight: 600;
       border-radius: 9px;
       cursor: pointer;
@@ -104,11 +104,10 @@
       font-size: 0.85rem;
       color: var(--text-muted);
       padding: 0 4px;
-      transition: opacity var(--transition);
     }
 
-    .difficulty-row.hidden {
-      display: none;
+    .hidden {
+      display: none !important;
     }
 
     .diff-pills {
@@ -132,6 +131,56 @@
       border-color: var(--x-color);
       color: var(--x-color);
       background: rgba(56, 189, 248, 0.1);
+    }
+
+    /* Online Panel */
+    .online-panel {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .invite-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .invite-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      outline: none;
+    }
+
+    .copy-btn {
+      background: var(--x-color);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: var(--transition);
+    }
+
+    .copy-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .online-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-align: center;
     }
 
     /* Scoreboard */
@@ -166,7 +215,6 @@
     .score-card.x .score-value { color: var(--x-color); }
     .score-card.o .score-value { color: var(--o-color); }
 
-    /* Status Banner */
     .status {
       text-align: center;
       font-size: 0.95rem;
@@ -174,13 +222,11 @@
       min-height: 24px;
       margin-bottom: 16px;
       color: var(--text);
-      transition: var(--transition);
     }
 
     .status .x-text { color: var(--x-color); }
     .status .o-text { color: var(--o-color); }
 
-    /* Game Board */
     .board {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -197,8 +243,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: transform 0.15s ease, background var(--transition), border-color var(--transition), box-shadow var(--transition);
-      position: relative;
+      transition: transform 0.15s ease, background var(--transition), border-color var(--transition);
     }
 
     .cell:hover:not(.taken):not(.disabled) {
@@ -221,7 +266,6 @@
       animation: pulseWin 0.6s ease;
     }
 
-    /* Animated SVG Marks */
     .mark {
       width: 58%;
       height: 58%;
@@ -263,7 +307,6 @@
       100% { transform: scale(1); }
     }
 
-    /* Action Buttons */
     .actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -311,7 +354,8 @@
     <section class="controls">
       <div class="toggle-group" role="tablist">
         <button class="toggle-btn active" id="modeAi" role="tab">vs Computer</button>
-        <button class="toggle-btn" id="modePvp" role="tab">2 Players</button>
+        <button class="toggle-btn" id="modePvp" role="tab">Local 2P</button>
+        <button class="toggle-btn" id="modeOnline" role="tab">Online</button>
       </div>
 
       <div class="difficulty-row" id="difficultyRow">
@@ -320,6 +364,15 @@
           <button class="pill active" id="diffNormal">Normal</button>
           <button class="pill" id="diffHard">Unbeatable</button>
         </div>
+      </div>
+
+      <div class="online-panel hidden" id="onlinePanel">
+        <button class="btn btn-primary" id="createRoomBtn">Create Invite Link</button>
+        <div class="invite-row hidden" id="inviteRow">
+          <input type="text" class="invite-input" id="inviteInput" readonly />
+          <button class="copy-btn" id="copyBtn">Copy</button>
+        </div>
+        <div class="online-hint" id="onlineHint">Generate a link and send it to a friend to play.</div>
       </div>
     </section>
 
@@ -357,18 +410,31 @@
 
     let board = Array(9).fill('');
     let currentPlayer = 'X';
-    let gameMode = 'ai';       // 'ai' | 'pvp'
+    let gameMode = 'ai';       // 'ai' | 'pvp' | 'online'
     let difficulty = 'normal'; // 'normal' | 'hard'
     let gameActive = true;
     let isAiThinking = false;
     let aiTimeoutId = null;
     const scores = { X: 0, O: 0, draw: 0 };
 
+    // Online state
+    let peer = null;
+    let conn = null;
+    let mySymbol = 'X';
+    let isConnected = false;
+
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
     const modeAiBtn = document.getElementById('modeAi');
     const modePvpBtn = document.getElementById('modePvp');
+    const modeOnlineBtn = document.getElementById('modeOnline');
     const difficultyRow = document.getElementById('difficultyRow');
+    const onlinePanel = document.getElementById('onlinePanel');
+    const createRoomBtn = document.getElementById('createRoomBtn');
+    const inviteRow = document.getElementById('inviteRow');
+    const inviteInput = document.getElementById('inviteInput');
+    const copyBtn = document.getElementById('copyBtn');
+    const onlineHint = document.getElementById('onlineHint');
     const diffNormalBtn = document.getElementById('diffNormal');
     const diffHardBtn = document.getElementById('diffHard');
     const labelX = document.getElementById('labelX');
@@ -406,6 +472,13 @@
     function handleCellClick(index) {
       if (!gameActive || isAiThinking || board[index] !== '') return;
 
+      if (gameMode === 'online') {
+        if (!isConnected || currentPlayer !== mySymbol) return;
+        makeMove(index, currentPlayer);
+        conn.send({ type: 'move', index });
+        return;
+      }
+
       makeMove(index, currentPlayer);
 
       if (gameActive && gameMode === 'ai' && currentPlayer === 'O') {
@@ -434,9 +507,15 @@
         disableAllCells();
         scores[player]++;
         updateScoreboard();
-        const winnerName = gameMode === 'ai'
-          ? (player === 'X' ? 'You win!' : 'Computer wins!')
-          : `Player ${player} wins!`;
+
+        let winnerName;
+        if (gameMode === 'ai') {
+          winnerName = player === 'X' ? 'You win!' : 'Computer wins!';
+        } else if (gameMode === 'online') {
+          winnerName = player === mySymbol ? 'You win!' : 'Opponent wins!';
+        } else {
+          winnerName = `Player ${player} wins!`;
+        }
         const colorClass = player === 'X' ? 'x-text' : 'o-text';
         statusEl.innerHTML = `<span class="${colorClass}">${winnerName}</span>`;
         return;
@@ -456,12 +535,20 @@
     }
 
     function updateTurnStatus() {
+      const cls = currentPlayer === 'X' ? 'x-text' : 'o-text';
       if (gameMode === 'ai') {
         statusEl.innerHTML = currentPlayer === 'X'
           ? `Your turn (<span class="x-text">X</span>)`
           : `Computer (<span class="o-text">O</span>) is thinking...`;
+      } else if (gameMode === 'online') {
+        if (!isConnected) {
+          statusEl.textContent = 'Waiting for opponent...';
+        } else if (currentPlayer === mySymbol) {
+          statusEl.innerHTML = `Your turn (<span class="${cls}">${mySymbol}</span>)`;
+        } else {
+          statusEl.innerHTML = `Opponent's turn (<span class="${cls}">${currentPlayer}</span>)`;
+        }
       } else {
-        const cls = currentPlayer === 'X' ? 'x-text' : 'o-text';
         statusEl.innerHTML = `Player <span class="${cls}">${currentPlayer}</span>'s turn`;
       }
     }
@@ -481,15 +568,12 @@
       const emptyIndices = board
         .map((val, idx) => (val === '' ? idx : null))
         .filter(idx => idx !== null);
-
       if (emptyIndices.length === 0) return null;
 
-      // Normal mode: 55% optimal move, 45% random move
       if (difficulty === 'normal' && Math.random() < 0.45) {
         return emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
       }
 
-      // Unbeatable mode: Minimax algorithm
       let bestScore = -Infinity;
       let move = emptyIndices[0];
       for (const idx of emptyIndices) {
@@ -532,7 +616,7 @@
       }
     }
 
-    function restartRound() {
+    function restartRound(broadcast = true) {
       clearTimeout(aiTimeoutId);
       board = Array(9).fill('');
       currentPlayer = 'X';
@@ -540,14 +624,20 @@
       isAiThinking = false;
       initBoard();
       updateTurnStatus();
+      if (broadcast && gameMode === 'online' && isConnected) {
+        conn.send({ type: 'restart' });
+      }
     }
 
-    function resetScores() {
+    function resetScores(broadcast = true) {
       scores.X = 0;
       scores.O = 0;
       scores.draw = 0;
       updateScoreboard();
-      restartRound();
+      restartRound(false);
+      if (broadcast && gameMode === 'online' && isConnected) {
+        conn.send({ type: 'resetScore' });
+      }
     }
 
     function updateScoreboard() {
@@ -556,32 +646,161 @@
       scoreDrawEl.textContent = scores.draw;
     }
 
+    /* --- Online Multiplayer (PeerJS) --- */
+    function cleanupPeer() {
+      if (conn) { conn.close(); conn = null; }
+      if (peer) { peer.destroy(); peer = null; }
+      isConnected = false;
+      inviteRow.classList.add('hidden');
+      createRoomBtn.classList.remove('hidden');
+      onlineHint.textContent = 'Generate a link and send it to a friend to play.';
+      // Remove ?room= from URL cleanly
+      const url = new URL(window.location);
+      if (url.searchParams.has('room')) {
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url);
+      }
+    }
+
+    function setupConnection(connection) {
+      conn = connection;
+
+      conn.on('open', () => {
+        isConnected = true;
+        onlineHint.textContent = 'Connected! Game on.';
+        inviteRow.classList.add('hidden');
+        createRoomBtn.classList.add('hidden');
+        labelX.textContent = mySymbol === 'X' ? 'You (X)' : 'Opponent (X)';
+        labelO.textContent = mySymbol === 'O' ? 'You (O)' : 'Opponent (O)';
+        resetScores(false);
+      });
+
+      conn.on('data', (data) => {
+        if (data.type === 'move' && gameActive && board[data.index] === '') {
+          makeMove(data.index, currentPlayer);
+        } else if (data.type === 'restart') {
+          restartRound(false);
+        } else if (data.type === 'resetScore') {
+          resetScores(false);
+        }
+      });
+
+      conn.on('close', () => {
+        isConnected = false;
+        gameActive = false;
+        statusEl.textContent = 'Opponent disconnected.';
+        onlineHint.textContent = 'Connection closed. Create a new link to play again.';
+        createRoomBtn.classList.remove('hidden');
+      });
+    }
+
+    function createRoom() {
+      cleanupPeer();
+      mySymbol = 'X';
+      const roomId = 'ttt-' + Math.random().toString(36).substring(2, 8);
+      onlineHint.textContent = 'Creating room...';
+      createRoomBtn.classList.add('hidden');
+
+      peer = new Peer(roomId);
+
+      peer.on('open', (id) => {
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${id}`;
+        inviteInput.value = inviteUrl;
+        inviteRow.classList.remove('hidden');
+        onlineHint.textContent = 'Share this link. Waiting for opponent to join...';
+        statusEl.textContent = 'Waiting for opponent...';
+      });
+
+      peer.on('connection', (incomingConn) => {
+        if (isConnected) {
+          incomingConn.close();
+          return;
+        }
+        setupConnection(incomingConn);
+      });
+
+      peer.on('error', () => {
+        onlineHint.textContent = 'Connection error. Please try creating a new link.';
+        createRoomBtn.classList.remove('hidden');
+      });
+    }
+
+    function joinRoom(roomId) {
+      mySymbol = 'O';
+      createRoomBtn.classList.add('hidden');
+      onlineHint.textContent = 'Connecting to host...';
+      statusEl.textContent = 'Connecting...';
+
+      peer = new Peer();
+
+      peer.on('open', () => {
+        const outgoingConn = peer.connect(roomId);
+        setupConnection(outgoingConn);
+      });
+
+      peer.on('error', () => {
+        onlineHint.textContent = 'Room not found or expired. Create a new link instead.';
+        statusEl.textContent = 'Could not join room.';
+        createRoomBtn.classList.remove('hidden');
+      });
+    }
+
     function setMode(mode) {
       if (gameMode === mode) return;
+      cleanupPeer();
       gameMode = mode;
+
       modeAiBtn.classList.toggle('active', mode === 'ai');
       modePvpBtn.classList.toggle('active', mode === 'pvp');
-      difficultyRow.classList.toggle('hidden', mode === 'pvp');
-      labelX.textContent = mode === 'ai' ? 'You (X)' : 'Player X';
-      labelO.textContent = mode === 'ai' ? 'Computer (O)' : 'Player O';
-      resetScores();
+      modeOnlineBtn.classList.toggle('active', mode === 'online');
+
+      difficultyRow.classList.toggle('hidden', mode !== 'ai');
+      onlinePanel.classList.toggle('hidden', mode !== 'online');
+
+      if (mode === 'ai') {
+        labelX.textContent = 'You (X)';
+        labelO.textContent = 'Computer (O)';
+      } else if (mode === 'pvp') {
+        labelX.textContent = 'Player X';
+        labelO.textContent = 'Player O';
+      } else {
+        labelX.textContent = 'Player X';
+        labelO.textContent = 'Player O';
+      }
+
+      resetScores(false);
     }
 
     function setDifficulty(level) {
       difficulty = level;
       diffNormalBtn.classList.toggle('active', level === 'normal');
       diffHardBtn.classList.toggle('active', level === 'hard');
-      restartRound();
+      restartRound(false);
     }
 
     modeAiBtn.addEventListener('click', () => setMode('ai'));
     modePvpBtn.addEventListener('click', () => setMode('pvp'));
+    modeOnlineBtn.addEventListener('click', () => setMode('online'));
     diffNormalBtn.addEventListener('click', () => setDifficulty('normal'));
     diffHardBtn.addEventListener('click', () => setDifficulty('hard'));
-    document.getElementById('restartBtn').addEventListener('click', restartRound);
-    document.getElementById('resetScoreBtn').addEventListener('click', resetScores);
+    createRoomBtn.addEventListener('click', createRoom);
+    document.getElementById('restartBtn').addEventListener('click', () => restartRound(true));
+    document.getElementById('resetScoreBtn').addEventListener('click', () => resetScores(true));
 
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(inviteInput.value);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => (copyBtn.textContent = 'Copy'), 1500);
+    });
+
+    // Auto-join if opened via an invite link (?room=...)
     initBoard();
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomFromUrl = urlParams.get('room');
+    if (roomFromUrl) {
+      setMode('online');
+      joinRoom(roomFromUrl);
+    }
   </script>
 </body>
 </html>
